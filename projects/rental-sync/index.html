@@ -1,1 +1,171 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Rental Sync — TypeScript calendar reconciliation and integration engineering case study by Brian Albert."><meta name="robots" content="noindex,nofollow"><title>Rental Sync | Brian Albert</title><link rel="stylesheet" href="../../style.css"></head><body><header class="top"><a class="skip" href="#main">Skip to content</a><nav class="nav wrap" aria-label="Main navigation"><a class="brand" href="../../"><span class="monogram">BA</span> Brian Albert</a><div class="navlinks"><a href="../../#projects">Projects</a><a class="nav-experience" href="../../#experience">Experience</a><a class="contact" href="https://www.linkedin.com/in/brian-albert-31a416154/">LinkedIn ↗</a></div></nav><div class="detail-header wrap"><a class="back" href="../../#projects">← All projects</a><p class="eyebrow" style="margin:27px 0 0">Integration engineering · Open source</p><h1>Rental Sync</h1><p>Reliable calendar reconciliation for vacation rentals, designed to fail conservatively when external data is incomplete.</p></div></header><main id="main" class="wrap detail"><div class="actions"><a class="btn btn-primary" href="demo/">Launch interactive demo →</a><a class="btn btn-outline" href="https://github.com/brianalbert7/rental-sync">Explore source ↗</a><a class="btn btn-outline" href="https://github.com/brianalbert7/rental-sync/actions/runs/50699448709">View passing CI ↗</a></div><div class="tags"><span class="tag">TypeScript</span><span class="tag">Node.js</span><span class="tag">iCalendar</span><span class="tag">SQLite</span><span class="tag">Vitest</span></div><h2>Problem</h2><p>Vacation rentals listed across multiple marketplaces can receive inconsistent or delayed calendar data. Mistaking a failed feed for a cancellation could reopen reserved nights; treating check-out as a booked night could unnecessarily block inventory. Rental Sync separates reconciliation decisions from external systems and storage.</p><h2>Architecture</h2><figure class="figure" style="margin:20px 0"><div class="hero-aside" style="width:100%;box-sizing:border-box;box-shadow:none;text-align:left"><h2>Calendar synchronization</h2><div class="flowline"><span class="node">ICS</span><div><strong>External calendars</strong><small>Secure fetch · source identity</small></div></div><div class="stem"></div><div class="flowline"><span class="node">01</span><div><strong>Validate &amp; normalize</strong><small>Property time zone · date ranges</small></div></div><div class="stem"></div><div class="flowline"><span class="node">02</span><div><strong>Plan changes</strong><small>Block new nights · propose releases</small></div></div><div class="stem"></div><div class="flowline"><span class="node">DB</span><div><strong>Revision-checked commit</strong><small>Persist blocks · history · conflicts</small></div></div><p class="aside-note">Architecture overview · no live booking data</p></div><figcaption>Pure transformation and planning functions are separated from network and storage adapters.</figcaption></figure><h2>Key engineering decisions</h2><ul><li><strong>Fail conservatively:</strong> rejected feeds change nothing. Partially understood feeds can add clear blocks, but cannot release existing ones.</li><li><strong>Exact release approvals:</strong> cancellations and changed dates generate proposals tied to the specific nights and source. Changed proposals invalidate prior approvals.</li><li><strong>Identity and time:</strong> source-scoped event IDs, property time zones, and half-open check-in/check-out intervals retain provenance and avoid off-by-one errors.</li><li><strong>Optimistic concurrency:</strong> revision-checked writes prevent a slow, outdated feed read from overwriting newer state. Memory and SQLite stores share an interface.</li><li><strong>Operational safeguards:</strong> scheduled retry backoff, freshness tracking, conflict reports, HTTPS-only downloads with destination checks, and per-destination export calendars.</li><li><strong>Privacy:</strong> exported calendars contain unavailable dates rather than guest details; feed URLs are treated as secrets.</li></ul><h2>Example: a booking changes dates</h2><div class="note"><strong>Illustrative scenario.</strong> A feed moves a stay from June 10–13 to June 12–15. The newly claimed nights block automatically; June 10–11 remain blocked until the caller approves their release. If another read changes that proposal, the old approval is rejected.</div><h2>Verification</h2><p><strong>389 tests across 14 test files</strong> passed on both Node 22 and 24 at commit <a href="https://github.com/brianalbert7/rental-sync/commit/348521bbb3d49e43ba97f8c1d4b7c1f67f6e8f0b">348521b</a>. The automated suite includes simulated booking sites, malformed feeds, copied stays, synchronization races and calendar loops.</p><p><a class="link" href="https://github.com/brianalbert7/rental-sync/blob/main/ARCHITECTURE.md">Architecture decisions ↗</a> · <a class="link" href="https://github.com/brianalbert7/rental-sync/actions/runs/50699448709">GitHub Actions evidence ↗</a></p><h2>Try it yourself</h2><p><a class="btn btn-primary" href="demo/">Launch interactive demo →</a></p><p>Watch six situations run through a typical sync and through Rental Sync side by side: a new booking, four kinds of broken feed, a cancellation, a double booking, UTC times, and sites that copy each other. Each scene can show the raw feed, the library’s real output and the decision behind it. The demo uses fictional data and needs no account or download.</p><h3>Run locally</h3><p>The public repository includes both demonstrations, driven by the actual library and fictional booking sites. Clone it, run <code>npm ci</code>, then <code>npm run showcase</code> for the guided scenes or <code>npm run demo</code> for the free-play sandbox, and open <code>http://localhost:4173</code>.</p><h2>Current status &amp; limitations</h2><div class="note">The library is public and independently runnable. Real Airbnb and Vrbo feed observations are in progress; Own Your Rental integration is planned, not deployed. The package is not on npm. Calendar refresh delays and ambiguous copied events mean synchronization cannot guarantee prevention of double bookings.</div><div class="detail-nav"><a class="link" href="../../#projects">← Return to project library</a></div></main><footer class="footer"><div class="wrap"><div><b>Brian Albert</b><br><small>Software developer · New Jersey, USA</small></div><div class="footer-links"><a href="https://github.com/brianalbert7">GitHub ↗</a><a href="https://www.linkedin.com/in/brian-albert-31a416154/">LinkedIn ↗</a></div></div></footer></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Rental Sync: an open-source TypeScript library and Postgres-backed service that keeps vacation-rental calendars in step across booking sites and never automatically reopens a booked night. Integration and backend engineering case study by Brian Albert."><meta name="robots" content="noindex,nofollow"><title>Rental Sync | Brian Albert</title><link rel="stylesheet" href="../../style.css">
+<style>
+.rs-status{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 0}
+.rs-chip{font-size:12.5px;font-weight:600;padding:6px 11px;border-radius:999px;background:#ffffffb3;border:1px solid #9cc4e2;color:#244c6c}
+.rs-chip b{color:var(--blue)}
+.rs-page{max-width:1000px}
+.rs-page h2{scroll-margin-top:20px}
+.rs-lead{font-size:17px!important;color:#2f4a63!important}
+.rs-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0 8px}
+.rs-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 18px 6px}
+.rs-card h3{margin:0 0 6px;font-size:15px;letter-spacing:-.01em;color:var(--ink)}
+.rs-card p{font-size:14.5px!important;line-height:1.6!important;margin:0 0 12px}
+.rs-kicker{font-size:11.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#245c88;margin:0 0 8px}
+.rs-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0 6px}
+.rs-stat{background:#fff;border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:10px;padding:16px 16px 14px}
+.rs-stat strong{display:block;font-size:30px;letter-spacing:-.04em;line-height:1.1;color:var(--ink)}
+.rs-stat span{display:block;font-size:13.5px;line-height:1.45;color:#3a526a;margin-top:6px}
+.rs-small{font-size:13px!important;color:var(--muted)!important}
+.rs-fig{margin:18px 0 26px;background:#e4f0fa;border:1px solid var(--line);padding:14px;border-radius:12px}
+.rs-fig .rs-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:8px;background:#fff}
+.rs-fig img{width:100%;height:auto;border-radius:7px}
+.rs-fig .rs-scroll img{min-width:720px}
+.rs-fig figcaption{margin-top:10px;font-size:13px;line-height:1.55;color:var(--muted)}
+.rs-fig figcaption a{color:var(--blue);text-decoration:underline}
+.rs-two{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.rs-table{overflow-x:auto;margin:14px 0 20px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.rs-table table{border-collapse:collapse;width:100%;font-size:14px;min-width:560px}
+.rs-table th,.rs-table td{text-align:left;padding:10px 13px;border-bottom:1px solid #e3eef7;vertical-align:top;color:#2f4a63;line-height:1.5}
+.rs-table th{background:#eef6fd;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#245c88}
+.rs-table tr:last-child td{border-bottom:0}
+.rs-table td.num{white-space:nowrap;font-variant-numeric:tabular-nums}
+.rs-good{color:#17663a;font-weight:700}
+.rs-code{background:#0f2238;color:#d7e7f5;border-radius:10px;padding:15px 17px;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto;margin:12px 0 18px;white-space:pre}
+.rs-code .c{color:#8fb3d3}
+details.rs-more{background:#fff;border:1px solid var(--line);border-radius:10px;margin:14px 0;padding:0 18px}
+details.rs-more summary{cursor:pointer;font-weight:650;font-size:15px;padding:15px 0;color:#1d4f7a;list-style:none}
+details.rs-more summary::-webkit-details-marker{display:none}
+details.rs-more summary:before{content:"+";display:inline-block;width:20px;font-weight:800;color:var(--blue)}
+details.rs-more[open] summary:before{content:"−"}
+details.rs-more[open]{padding-bottom:6px}
+.rs-tl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#245c88;background:#e6f2fc;border-radius:5px;padding:3px 7px;margin-left:8px;vertical-align:2px}
+.rs-actions{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 6px}
+.rs-actions .btn-outline{background:#f8fcff;color:#244c6c;border:1px solid #78a5c5}
+.rs-toc{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin:6px 0 4px;padding:12px 16px;background:#fff;border:1px solid var(--line);border-radius:10px}
+.rs-toc a{color:#1d5e94}
+.rs-toc a:hover{text-decoration:underline}
+.rs-note-strong{border-left-color:#c27c0e!important;background:#fff7e8!important}
+.rs-hint{display:none}
+@media(max-width:640px){.rs-table{border:0;background:none;overflow:visible}.rs-table table{min-width:0}.rs-table thead{display:none}.rs-table tr{display:block;background:#fff;border:1px solid var(--line);border-radius:10px;margin:0 0 10px;padding:4px 0}.rs-table td{display:block;border:0;padding:6px 14px}.rs-table td:before{content:attr(data-label);display:block;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#245c88;margin-bottom:2px}.rs-table td.num{white-space:normal}.rs-hint{display:inline}}
+@media(max-width:860px){.rs-cards{grid-template-columns:1fr}.rs-stats{grid-template-columns:1fr 1fr}.rs-two{grid-template-columns:1fr}}
+@media(max-width:420px){.rs-stat strong{font-size:25px}.rs-stats{gap:9px}.rs-stat{padding:13px}}
+</style></head><body><header class="top"><a class="skip" href="#main">Skip to content</a><nav class="nav wrap" aria-label="Main navigation"><a class="brand" href="../../"><span class="monogram">BA</span> Brian Albert</a><div class="navlinks"><a href="../../#projects">Projects</a><a class="nav-experience" href="../../#experience">Experience</a><a class="contact" href="https://www.linkedin.com/in/brian-albert-31a416154/">LinkedIn ↗</a></div></nav><div class="detail-header wrap"><a class="back" href="../../#projects">← All projects</a><p class="eyebrow" style="margin:27px 0 0">Integration &amp; backend engineering · Open source</p><h1>Rental Sync</h1><p>Keeps a vacation rental’s calendars in step across booking sites, and is designed so that no failure, outage or bad data can quietly reopen a night that is already booked.</p><div class="rs-status" aria-label="Project status"><span class="rs-chip"><b>Portfolio project</b> · not deployed, no users</span><span class="rs-chip">Tested against <b>simulated</b> booking sites</span><span class="rs-chip">Code written largely with <b>AI (Claude Code)</b>, directed by me</span></div></div></header>
+<main id="main" class="wrap detail rs-page">
+<div class="rs-actions"><a class="btn btn-primary" href="demo/">Try the interactive demo →</a><a class="btn btn-outline" href="https://github.com/brianalbert7/rental-sync">GitHub repository ↗</a><a class="btn btn-outline" href="https://github.com/brianalbert7/rental-sync/blob/main/docs/CASE_STUDY.md">Full case study ↗</a></div>
+<div class="tags" style="margin-top:14px"><span class="tag">TypeScript</span><span class="tag">Node.js</span><span class="tag">PostgreSQL</span><span class="tag">Fastify</span><span class="tag">Docker</span><span class="tag">Prometheus</span><span class="tag">Grafana</span><span class="tag">iCalendar</span><span class="tag">Vitest</span></div>
+<nav class="rs-toc" aria-label="On this page"><a href="#summary">In 30 seconds</a><a href="#results">Results</a><a href="#two-way">Two-way sync</a><a href="#architecture">Architecture</a><a href="#failures">Failure recovery</a><a href="#monitoring">Monitoring</a><a href="#benchmarks">Benchmarks</a><a href="#built">How it was built</a><a href="#limits">Limits</a><a href="#try">Try it</a></nav>
+
+<h2 id="summary">In 30 seconds</h2>
+<div class="rs-cards">
+<div class="rs-card"><p class="rs-kicker">The problem</p><h3>Two sites, one house</h3><p>A rental listed on Airbnb and Vrbo stays in sync by swapping calendar files. When a file fails to download or arrives broken, a naive sync reads it as “no bookings” and puts booked nights back on sale. That is a double booking.</p></div>
+<div class="rs-card"><p class="rs-kicker">What it does</p><h3>Believes carefully</h3><p>New bookings are blocked as soon as their calendar is read. A night is reopened only when a person approves that exact change. Failed or suspicious data never removes a booking. Each site is sent the other sites’ bookings, dates only.</p></div>
+<div class="rs-card"><p class="rs-kicker">Why it matters</p><h3>Integration engineering</h3><p>Most of the work is deciding what to trust from systems you do not control, and proving it: 20 kinds of simulated failure, and not one booked night reopened.</p></div>
+</div>
+
+<h2 id="results">Verified results</h2>
+<p>Every figure comes from a committed test or benchmark run against <strong>synthetic calendars</strong>, a made-up booking site, and simulated platforms. Sources are linked below each section.</p>
+<div class="rs-stats">
+<div class="rs-stat"><strong>0</strong><span>booked nights reopened across 20 failure drills</span></div>
+<div class="rs-stat"><strong>0 / 23,282</strong><span>sync records already saved, none lost when the database was stopped for 60 s</span></div>
+<div class="rs-stat"><strong>695</strong><span>automated tests (389 library, 306 service), on Node 22 and 24</span></div>
+<div class="rs-stat"><strong>11 s</strong><span>to re-read 5,000 calendars with 4 workers (laptop)</span></div>
+</div>
+<p class="rs-small">Measured on an M2 Pro laptop and a 4-core GitHub runner. These show the safety rule holding under failure and that speed is not the bottleneck. They are not measurements of real booking sites or of production traffic. <a class="link" href="https://github.com/brianalbert7/rental-sync/blob/main/service/BENCHMARKS.md">Benchmarks and method ↗</a> · <a class="link" href="https://github.com/brianalbert7/rental-sync/actions">GitHub Actions ↗</a></p>
+
+<h2 id="two-way">Two-way calendar sync</h2>
+<p class="rs-lead">Each booking site gets its own calendar from the service, at a secret link, holding only the nights the <em>other</em> sites have sold. Once a site refreshes its copy, a guest who tries to book those nights there is refused. This is shown with simulated sites: no real booking site has imported these calendars yet.</p>
+<figure class="rs-fig"><div class="rs-scroll"><img src="assets/two-way.svg" width="1000" height="500" alt="Diagram: the service reads each site's export and publishes, for each site, the nights held by every other site. Three loop guards and approval for cancellations are listed underneath." loading="lazy"></div><figcaption><span class="rs-hint">Swipe sideways to see the whole diagram. </span>Sites refresh these files on their own schedules, so this narrows the double-booking window; it cannot close it. <a href="assets/two-way.svg">Open full size</a></figcaption></figure>
+<p>In the Docker lab, one command wires the simulated sites together and tries a booking that should be refused. This is its real output, shortened (dates are relative to the day it runs):</p>
+<div class="rs-code" role="region" aria-label="Lab output" tabindex="0"><span class="c">$ docker compose run --rm demo two-way</span>
+Each listing now imports the nights the other sites hold:
+
+  beach-house-airbnb   2026-12-31 to 2027-01-03, 2027-01-06 to 2027-01-08, …
+  beach-house-vrbo     2026-12-25 to 2026-12-29, 2027-01-05 to 2027-01-09, …
+
+A guest on Vrbo tried nights sold on Airbnb: refused.</div>
+<p>And an excerpt of what the simulated Vrbo downloads: dates, the words “Not available”, and an ID that stays the same between downloads. No guest name, no site, no reason.</p>
+<div class="rs-code" role="region" aria-label="Published calendar event" tabindex="0">BEGIN:VEVENT
+UID:20261225-20261229.32ab4fcf-96f3-4ff4-901c-3cc4ca6632f7@rental-sync
+DTSTART;VALUE=DATE:20261225
+DTEND;VALUE=DATE:20261229
+SUMMARY:Not available
+END:VEVENT</div>
+<details class="rs-more"><summary>Engineering details: loops, secrets and uncertainty<span class="rs-tl">for engineers</span></summary>
+<ul>
+<li><strong>Never an empty file when unsure.</strong> A site reads an empty calendar as “everything is free”. If the database is down, or any contributing calendar has never been read, the route answers <code>503 Retry-After</code> instead.</li>
+<li><strong>Loops stopped in three layers:</strong> a site is never sent its own nights; the service recognises its own event IDs when they come back; and, opt-in per site, it marks re-exported copies so they are held but not passed on. Some loop cases remain unsolved and are documented (for example, two sites importing each other directly); they fail safe, with the nights staying held.</li>
+<li><strong>Links are credentials.</strong> Published links are 32 random bytes, stored only as a SHA-256 hash, shown once, never logged, and can be rotated (event IDs stay stable) or stopped (indistinguishable from a link that never existed).</li>
+<li><strong>Tested with simulated platforms</strong> that take bookings, refuse blocked nights and import only when a test says so, so each test controls the refresh delay: cancellations, overlapping bookings, outages on both sides, delayed updates. 25 tests.</li>
+<li><strong>A known limitation, written up rather than hidden:</strong> the copy heuristic can mistake a real overlapping booking for a copy. <a class="link" href="https://github.com/brianalbert7/rental-sync/blob/main/service/proposals/0001-real-booking-verdict.md">The risk and a narrow proposed fix ↗</a> (not built).</li>
+</ul></details>
+
+<h2 id="architecture">Architecture</h2>
+<p class="rs-lead">A small library makes every decision; a backend service wraps it with an API, a job queue, storage and monitoring.</p>
+<figure class="rs-fig"><div class="rs-scroll"><img src="assets/architecture.svg" width="1000" height="560" alt="Architecture diagram: simulated booking sites, worker processes and an API sharing Postgres, both using the pure rental-sync library; an operator calls the API; Prometheus and Grafana scrape metrics." loading="lazy"></div><figcaption><span class="rs-hint">Swipe sideways to see the whole diagram. </span>Everything shown runs locally and in CI. Nothing is deployed. <a href="assets/architecture.svg">Open full size</a></figcaption></figure>
+<details class="rs-more"><summary>Engineering details: the stack and why<span class="rs-tl">for engineers</span></summary>
+<div class="rs-table"><table><thead><tr><th>Part</th><th>Choice</th><th>Why</th></tr></thead><tbody>
+<tr><td data-label="Part">Core</td><td data-label="Choice">Pure TypeScript functions: no clock, network or database</td><td data-label="Why">The same decisions run in tests, a browser demo, SQLite and Postgres</td></tr>
+<tr><td data-label="Part">API</td><td data-label="Choice">Fastify 5, TypeBox schemas, OpenAPI 3.1 generated from them, RFC 9457 errors, idempotency keys, cursor pagination</td><td data-label="Why">One source of truth for validation, types and docs; a retried request cannot approve twice</td></tr>
+<tr><td data-label="Part">Jobs</td><td data-label="Choice">A Postgres table, <code>FOR UPDATE SKIP LOCKED</code>, 60 s leases, fencing tokens, backoff with jitter</td><td data-label="Why">A few reads a second needs no broker; the job commits with the data it changes</td></tr>
+<tr><td data-label="Part">Concurrency</td><td data-label="Choice">Revision checks plus the lease’s fencing token, in one transaction</td><td data-label="Why">A worker that stalls past its lease cannot overwrite newer work (tested by pausing one)</td></tr>
+<tr><td data-label="Part">Secrets</td><td data-label="Choice">Feed links AES-256-GCM encrypted with key rotation; tokens and published links SHA-256 hashed</td><td data-label="Why">A database dump does not leak calendars</td></tr>
+<tr><td data-label="Part">Operations</td><td data-label="Choice">JSON logs with secrets removed, Prometheus metrics, liveness vs readiness, Grafana, alert rules, checksummed migrations, non-root read-only containers</td><td data-label="Why">Operators see a stale calendar before an owner does</td></tr>
+</tbody></table></div>
+<figure class="rs-fig"><div class="rs-scroll"><img src="assets/job-lifecycle.svg" width="1000" height="446" alt="Diagram of a job's life in the Postgres queue: queued, claimed with skip locked, running with a renewed lease, then done, failed, retried with backoff, or taken back when the lease expires." loading="lazy"></div><figcaption><span class="rs-hint">Swipe sideways to see the whole diagram. </span>A job’s life in the Postgres queue. <a href="assets/job-lifecycle.svg">Open full size</a></figcaption></figure>
+</details>
+
+<h2 id="failures">Failure recovery</h2>
+<p class="rs-lead">The rule: <strong>new nights are blocked as soon as they are read; a night is reopened only when a person approves that exact release.</strong> Reopening a booked night is the expensive mistake, so no automatic path can make it.</p>
+<figure class="rs-fig"><div class="rs-scroll"><img src="assets/sync-pipeline.svg" width="1000" height="460" alt="Diagram of one sync in five stages: download, read, plan, a person approves, commit. Under each, what happens when it goes wrong: nothing changes, or a person decides." loading="lazy"></div><figcaption><span class="rs-hint">Swipe sideways to see the whole diagram. </span>Every failure path ends in “nothing changes” or “a person decides”. <a href="assets/sync-pipeline.svg">Open full size</a></figcaption></figure>
+<div class="rs-table"><table><thead><tr><th>What was broken (simulated)</th><th>Nights reopened</th><th>Recovery</th></tr></thead><tbody>
+<tr><td data-label="What was broken (simulated)">18 kinds of bad calendar on up to 200 calendars each: 503, 500, 429, 404, a sign-in page, half a file, a reset connection, an empty or stale copy, a redirect, an oversized file, a 30 s hang…</td><td data-label="Nights reopened" class="num rs-good">0</td><td data-label="Recovery">Back to normal 0.5–1.8 s after each fault ended (laptop; 0.7–2.5 s on GitHub’s runner)</td></tr>
+<tr><td data-label="What was broken (simulated)">Postgres stopped for 60 s in the middle of a run</td><td data-label="Nights reopened" class="num rs-good">0</td><td data-label="Recovery">0 of 23,282 saved attempts lost; API ready 0.5 s after Postgres returned; first read about 2 s later</td></tr>
+<tr><td data-label="What was broken (simulated)">A worker killed with <code>SIGKILL</code> mid-job</td><td data-label="Nights reopened" class="num rs-good">0</td><td data-label="Recovery">No attempts lost; its jobs were taken back when their 60 s lease ran out (all read again 66 s after the kill)</td></tr>
+</tbody></table></div>
+<details class="rs-more"><summary>How “0 nights reopened” is checked<span class="rs-tl">for engineers</span></summary>
+<ul>
+<li>Each drill snapshots every stored night, breaks something, then compares: the rule is tested from the outside, not by trusting a function.</li>
+<li>A randomized search fires forged, stale, replayed and concurrent approvals at the service and keeps a ledger of every night.</li>
+<li>Seven two-way safeguards were deliberately broken, one at a time; each made at least one test fail.</li>
+<li>An empty or stale calendar looks like cancellations: those nights stay held and wait for a person, then clear when the real calendar returns. Holding too much and asking is the safe direction.</li>
+</ul></details>
+
+<h2 id="monitoring">Monitoring</h2>
+
+<figure class="rs-fig"><a href="assets/grafana.jpg"><img src="assets/grafana.jpg" width="1600" height="1016" alt="Grafana dashboard: database up, 2 workers alive, calendars by freshness, reads by result, nights held per calendar flat throughout, and a short spike of consecutive failures on two calendars that then recover." loading="lazy"></a><figcaption>The lab’s Grafana dashboard while simulated scenarios ran: two calendars fail (bottom left) and recover, and the nights held stay flat (top right). Synthetic data. <span class="rs-hint">Tap to enlarge.</span></figcaption></figure>
+<figure class="rs-fig"><a href="assets/api-docs.jpg"><img src="assets/api-docs.jpg" width="1364" height="845" alt="Interactive API documentation (Swagger UI) showing the service title and its sources routes." loading="lazy"></a><figcaption>Interactive OpenAPI documentation, generated from the same schemas that validate every request.</figcaption></figure>
+
+
+<h2 id="benchmarks">Benchmarks</h2>
+<p>Booking sites are documented to refresh imported calendars every 30 minutes to a few hours (the read-only observation of real calendars that will confirm this is unfinished), so even 5,000 calendars would need under 3 reads a second. Throughput was measured to show that headroom, not to claim scale.</p>
+<div class="rs-table"><table><thead><tr><th>Measure (synthetic)</th><th>M2 Pro laptop</th><th>GitHub runner, 4 cores</th></tr></thead><tbody>
+<tr><td data-label="Measure (synthetic)">Read and plan one calendar: 10 / 1,000 / 10,000 events</td><td data-label="M2 Pro laptop" class="num">0.06 / 6.1 / 73 ms</td><td data-label="GitHub runner, 4 cores" class="num">0.06 / 6.7 / 86 ms</td></tr>
+<tr><td data-label="Measure (synthetic)">5,000 calendars, all due at once: 1 worker / 4 workers</td><td data-label="M2 Pro laptop" class="num">29 s / 11 s</td><td data-label="GitHub runner, 4 cores" class="num">43 s / 26 s</td></tr>
+<tr><td data-label="Measure (synthetic)">Calendar faults: nights reopened, jobs left stuck</td><td data-label="M2 Pro laptop" class="num">0, 0</td><td data-label="GitHub runner, 4 cores" class="num">0, 0</td></tr>
+</tbody></table></div>
+<p class="rs-small">Generated calendars of five stays each; Postgres, API and workers sharing one machine; nothing tuned. <a class="link" href="https://github.com/brianalbert7/rental-sync/blob/main/service/BENCHMARKS.md">Full results, method and caveats ↗</a></p>
+
+<h2 id="built">How it was built</h2>
+<div class="note">Directed by Brian Albert, who set the requirements and safety rules and approved each design decision. <strong>The code, the tests and most design proposals were written with an AI coding assistant (Claude Code)</strong>, as the public commit history shows. Every milestone had written requirements, a review by a separate AI agent, and verification before anything was pushed. A <a class="link" href="https://github.com/brianalbert7/rental-sync/blob/main/docs/CODE_GUIDE.md">hands-on code guide</a> walks through the code and how to change it.</div>
+
+<h2 id="limits">What is simulated, and what it cannot do</h2>
+<div class="rs-table"><table><thead><tr><th>Area</th><th>In this project</th><th>Production would also need</th></tr></thead><tbody>
+<tr><td data-label="Area">Booking sites</td><td data-label="In this project">A made-up site and simulated platforms that imitate common booking-site behaviour</td><td data-label="Production would also need">The ongoing read-only observation of real calendars finished, and each site’s behaviour confirmed</td></tr>
+<tr><td data-label="Area">Deployment</td><td data-label="In this project">Docker Compose on one machine, and CI</td><td data-label="Production would also need">Managed Postgres, TLS, secrets management, backups (documented, none done)</td></tr>
+<tr><td data-label="Area">Users</td><td data-label="In this project">API tokens with no per-person identity</td><td data-label="Production would also need">Accounts, per-owner isolation, an approval screen</td></tr>
+<tr><td data-label="Area">Upgrades</td><td data-label="In this project">Stop, migrate, start</td><td data-label="Production would also need">Rolling releases (a documented gap)</td></tr>
+<tr><td data-label="Area">Distribution</td><td data-label="In this project">Public on GitHub</td><td data-label="Production would also need">An npm release (not published)</td></tr>
+</tbody></table></div>
+<div class="note rs-note-strong"><strong>It cannot prevent every double booking, and it is not real-time.</strong> Sites refresh their calendars on their own schedule, so two guests can book the same night in between. Rental Sync narrows that window, never widens it by reopening nights, and reports the conflict.</div>
+
+<h2 id="try">Try it</h2>
+<p><strong>In the browser, 2 minutes:</strong> six situations run through a typical sync and through Rental Sync side by side: a new booking, broken feeds, a cancellation, a double booking, time zones and sites that copy each other. Fictional data, no account needed.</p>
+<p><a class="btn btn-primary" href="demo/">Launch interactive demo →</a></p>
+<p><strong>The whole service, locally</strong> (Docker needed):</p>
+<div class="rs-code" role="region" aria-label="Commands to run the lab" tabindex="0">git clone https://github.com/brianalbert7/rental-sync
+cd rental-sync/service
+docker compose --profile grafana up --build --wait
+docker compose run --rm demo outage      <span class="c"># or: cancellation, two-way, recover…</span></div>
+<p class="rs-small">Then open the API docs at http://127.0.0.1:3000/docs and Grafana at http://127.0.0.1:3001. Everything is synthetic; <code>docker compose down -v</code> removes it.</p>
+<p><a class="link" href="https://github.com/brianalbert7/rental-sync">Repository ↗</a> · <a class="link" href="https://github.com/brianalbert7/rental-sync/blob/main/docs/CASE_STUDY.md">Case study ↗</a> · <a class="link" href="https://github.com/brianalbert7/rental-sync/blob/main/docs/DEMO_SCRIPT.md">Demo script ↗</a> · <a class="link" href="https://github.com/brianalbert7/rental-sync/blob/main/ARCHITECTURE.md">Design decisions ↗</a></p>
+<div class="detail-nav"><a class="link" href="../../#projects">← Return to project library</a></div></main><footer class="footer"><div class="wrap"><div><b>Brian Albert</b><br><small>Software developer · New Jersey, USA</small></div><div class="footer-links"><a href="https://github.com/brianalbert7">GitHub ↗</a><a href="https://www.linkedin.com/in/brian-albert-31a416154/">LinkedIn ↗</a></div></div></footer></body></html>
